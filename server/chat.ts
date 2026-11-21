@@ -88,6 +88,7 @@ export class Chat {
   ): PostMessageResult {
     const conversation = this.conversation(conversationId);
     if (content.trim() === "") throw new RequestError(400, "Message is empty");
+    checkReplyCount(replies);
     if (parentId !== null && this.node(parentId).conversationId !== conversationId) {
       throw new RequestError(400, "Parent belongs to another conversation");
     }
@@ -110,9 +111,7 @@ export class Chat {
   reply(nodeId: string, count: number, model: string | undefined): ChatNode[] {
     const parent = this.node(nodeId);
     if (parent.role !== "user") throw new RequestError(400, "Only user messages can be replied to by the model");
-    if (!Number.isInteger(count) || count < 0 || count > MAX_REPLIES) {
-      throw new RequestError(400, `Reply count must be between 0 and ${MAX_REPLIES}`);
-    }
+    checkReplyCount(count);
     const conversation = this.conversation(parent.conversationId);
     const nodes = new Map(this.store.listNodes(conversation.id).map((node) => [node.id, node]));
     const context = buildContext(pathTo(nodes, nodeId));
@@ -198,6 +197,12 @@ export class Chat {
     }
     const finished = this.store.finishNode(node.id, status, error);
     if (finished) this.hub.send(node.conversationId, { type: "node", node: finished });
+  }
+}
+
+function checkReplyCount(count: number): void {
+  if (!Number.isInteger(count) || count < 0 || count > MAX_REPLIES) {
+    throw new RequestError(400, `Reply count must be between 0 and ${MAX_REPLIES}`);
   }
 }
 
