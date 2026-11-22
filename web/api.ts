@@ -1,0 +1,70 @@
+/** Thin fetch wrappers around the server's JSON API. */
+import type {
+  ConversationFields,
+  ModelsResult,
+  PostMessageBody,
+  PostMessageResult,
+  ReplyBody,
+} from "../shared/api.ts";
+import type { ChatNode, Conversation, ModelOption } from "../shared/tree.ts";
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await fetch(path, {
+    method,
+    headers: body === undefined ? undefined : { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const value = await response.json();
+  if (!response.ok) throw new Error(value.error ?? `HTTP ${response.status}`);
+  return value as T;
+}
+
+/** Models the server can use. */
+export async function listModels(): Promise<ModelOption[]> {
+  return (await call<ModelsResult>("GET", "/api/models")).models;
+}
+
+/** All conversations, most recently active first. */
+export function listConversations(): Promise<Conversation[]> {
+  return call("GET", "/api/conversations");
+}
+
+/** Create a conversation. */
+export function createConversation(fields: ConversationFields = {}): Promise<Conversation> {
+  return call("POST", "/api/conversations", fields);
+}
+
+/** Rename a conversation or change its system prompt or default model. */
+export function updateConversation(id: string, fields: ConversationFields): Promise<Conversation> {
+  return call("PATCH", `/api/conversations/${id}`, fields);
+}
+
+/** Delete a conversation and every message in it. */
+export function deleteConversation(id: string): Promise<unknown> {
+  return call("DELETE", `/api/conversations/${id}`);
+}
+
+/** Post a user message under `body.parentId`, with optional assistant replies. */
+export function postMessage(conversationId: string, body: PostMessageBody): Promise<PostMessageResult> {
+  return call("POST", `/api/conversations/${conversationId}/messages`, body);
+}
+
+/** Ask for more assistant replies to a user message. */
+export async function requestReplies(nodeId: string, body: ReplyBody): Promise<ChatNode[]> {
+  return (await call<{ replies: ChatNode[] }>("POST", `/api/nodes/${nodeId}/replies`, body)).replies;
+}
+
+/** Stop a reply that is still streaming. */
+export function stopReply(nodeId: string): Promise<unknown> {
+  return call("POST", `/api/nodes/${nodeId}/stop`);
+}
+
+/** Delete a message and its whole subtree. */
+export function deleteNode(nodeId: string): Promise<unknown> {
+  return call("DELETE", `/api/nodes/${nodeId}`);
+}
+
+/** URL of a conversation's server-sent event stream. */
+export function eventsUrl(conversationId: string): string {
+  return `/api/conversations/${conversationId}/events`;
+}
