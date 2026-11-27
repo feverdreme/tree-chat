@@ -202,12 +202,12 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 /**
  * Offline model: describes the context it received, word by word.
  *
- * A last message containing "fail" makes it throw, so error handling can be
- * exercised without a real provider.
+ * A last message whose final line contains "fail" makes it throw, so error
+ * handling can be exercised without a real provider.
  */
 async function* echoStream(request: CompletionRequest): AsyncGenerator<string> {
   const last = request.messages.at(-1)?.content ?? "";
-  if (/\bfail\b/i.test(last)) throw new Error("Echo model was asked to fail");
+  if (/\bfail\b/i.test(last.split("\n").at(-1) ?? "")) throw new Error("Echo model was asked to fail");
   const turns = request.messages.map((m) => `${m.role === "user" ? "U" : "A"}(${m.content.slice(0, 24)})`);
   const text = `I see ${request.messages.length} messages on this path: ${turns.join(" → ")}. You said: ${last}`;
   for (const word of text.split(/(?<= )/)) {

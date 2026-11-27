@@ -166,7 +166,7 @@ test("a failing model marks the reply as an error, which later context skips", a
   const next = await post(conversation.id, { parentId: failed.id, content: "try again", replies: 1 });
   await app.chat.idle();
   // The failed reply is left out and the two user turns are merged into one.
-  assert.match(nodeOf(next.replies[0].id).content, /^I see 1 messages on this path: U\(please fail now\s+try again\)/);
+  assert.match(nodeOf(next.replies[0].id).content, /^I see 1 messages on this path: U\(please fail now\n\ntry aga\)/);
 });
 
 test("deleting a message removes its whole subtree and stops its replies", async () => {

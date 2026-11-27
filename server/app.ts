@@ -131,18 +131,21 @@ async function handle(
 }
 
 async function readJson(request: IncomingMessage): Promise<unknown> {
+  // An oversized body is still read to the end (and dropped): leaving the
+  // loop early would destroy the socket and the client would get a reset
+  // instead of the 413 answer.
   let size = 0;
   const chunks: Buffer[] = [];
   for await (const chunk of request) {
     size += chunk.length;
-    if (size > MAX_BODY_BYTES) throw new RequestError(413, "Request body too large");
-    chunks.push(chunk);
+    if (size <= MAX_BODY_BYTES) chunks.push(chunk);
   }
+  if (size > MAX_BODY_BYTES) throw new RequestError(413, "Request body too large");
   const text = Buffer.concat(chunks).toString("utf8");
   if (text === "") return {};
   try {
     const value = JSON.parse(text);
-    if (value === null || typeof value !== "object") throw new Error();
+    if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error();
     return value;
   } catch {
     throw new RequestError(400, "Body must be a JSON object");
