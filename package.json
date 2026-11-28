@@ -10,7 +10,7 @@
     "start": "node --disable-warning=ExperimentalWarning server/main.ts",
     "typecheck": "tsc -p .",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.ts",
-    "test:e2e": "node --disable-warning=ExperimentalWarning --test test/e2e/*.test.ts"
+    "test:e2e": "vite build && node --disable-warning=ExperimentalWarning --test test/e2e/*.test.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

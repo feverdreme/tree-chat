@@ -1,0 +1,134 @@
+/**
+ * Browser test of the real web app: the built `dist/`, a real server, an
+ * in-memory store and the offline echo model, driven through Google Chrome
+ * with Playwright. Run `pnpm build` first (`pnpm test:e2e` does).
+ *
+ * Set SCREENSHOT_DIR to keep screenshots of the tree and branch views.
+ */
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import { dirname, join } from "node:path";
+import { after, before, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { chromium, type Browser, type Page } from "playwright";
+import { createApp, type App } from "../../server/app.ts";
+import { Store } from "../../server/store.ts";
+
+process.env.ECHO_DELAY_MS = "1";
+
+const dist = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "dist");
+const screenshots = process.env.SCREENSHOT_DIR;
+
+let app: App;
+let store: Store;
+let browser: Browser;
+let page: Page;
+let base: string;
+
+before(async () => {
+  assert.ok(existsSync(join(dist, "index.html")), "run `pnpm build` first");
+  store = new Store(":memory:");
+  app = createApp({ store, models: [{ id: "echo:echo", label: "Echo" }], staticDir: dist });
+  await new Promise<void>((resolve) => app.server.listen(0, "127.0.0.1", resolve));
+  base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
+  browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL ?? "chrome" });
+  page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  page.on("dialog", (dialog) => dialog.accept());
+});
+
+after(async () => {
+  await browser?.close();
+  await app?.close();
+  store?.close();
+});
+
+async function send(text: string, replies = 1): Promise<void> {
+  await page.getByLabel("Replies").selectOption(String(replies));
+  await page.getByPlaceholder(/^Message/).fill(text);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+}
+
+async function waitForDoneReplies(count: number): Promise<void> {
+  await page.locator(".conversation .message.assistant.done").nth(count - 1).waitFor();
+  await app.chat.idle();
+}
+
+/** The bubble whose text contains `text`, inside the main conversation pane. */
+function bubble(text: string) {
+  return page.locator(".conversation .bubble", { hasText: text }).first();
+}
+
+async function shot(name: string): Promise<void> {
+  if (!screenshots) return;
+  mkdirSync(screenshots, { recursive: true });
+  await page.screenshot({ path: join(screenshots, `${name}.png`) });
+}
+
+test("a branching conversation, end to end in the browser", async () => {
+  await page.goto(base);
+  await page.getByText("Conversations that branch").waitFor();
+
+  // One question, two answers side by side: a fork right at the start.
+  await send("What is a tree?", 2);
+  await waitForDoneReplies(2);
+  assert.equal(await page.locator(".conversation .fork").count(), 2);
+  assert.equal(await page.locator(".fork-badge").first().innerText(), "2 replies");
+  assert.match(await page.locator(".sidebar .conversations").innerText(), /What is a tree\?/);
+
+  // Follow up on the first answer. Ids are taken now: new replies change the DOM order later.
+  const answerIds = await page
+    .locator(".conversation .message.assistant")
+    .evaluateAll((els) => els.map((el) => el.getAttribute("data-node") as string));
+  const answer = (i: number) => page.locator(`.conversation [data-node="${answerIds[i]}"] .bubble`);
+  await answer(0).click();
+  assert.match(await page.locator(".composer .target").innerText(), /Replying to reply/);
+  await send("Go deeper");
+  await waitForDoneReplies(3);
+  const deeper = await bubble("You said: Go deeper").innerText();
+  assert.match(deeper, /I see 3 messages on this path/);
+
+  // Follow up on the second answer: that reply must not see the first branch.
+  await answer(1).click();
+  await send("Other side");
+  await waitForDoneReplies(4);
+  const other = await bubble("You said: Other side").innerText();
+  assert.match(other, /I see 3 messages on this path/);
+  assert.doesNotMatch(other, /Go deeper/);
+
+  // The context panel lists exactly the selected path: system, 4 turns, next.
+  assert.equal(await page.locator(".context .ctx").count(), 6);
+  assert.doesNotMatch(await page.locator(".context").innerText(), /Go deeper/);
+  assert.equal(await page.locator(".minimap .dot").count(), 7);
+  await shot("tree-view");
+
+  // Branch view shows one path, with a switcher to flip to the other branch.
+  await page.getByRole("button", { name: "Branch", exact: true }).click();
+  const pane = page.locator(".conversation");
+  assert.doesNotMatch(await pane.innerText(), /Go deeper/);
+  const switcher = pane.locator(".switcher").first();
+  assert.match(await switcher.innerText(), /2 \/ 2/);
+  await switcher.getByTitle("Previous alternative").click();
+  assert.match(await pane.innerText(), /Go deeper/);
+  assert.doesNotMatch(await pane.innerText(), /Other side/);
+  await shot("branch-view");
+
+  // Arrow keys walk the tree: up from the selected reply reaches its question.
+  await bubble("You said: Go deeper").click();
+  await page.keyboard.press("ArrowUp");
+  assert.match(await page.locator(".conversation .message.selected").innerText(), /Go deeper/);
+  assert.match(await page.locator(".composer .target").innerText(), /Replying to your message: “Go deeper”/);
+
+  // A reload restores the same conversation from the server.
+  await page.reload();
+  await page.getByRole("button", { name: "Tree", exact: true }).click();
+  await bubble("You said: Other side").waitFor();
+  assert.equal(await page.locator(".conversation .message").count(), 7);
+
+  // Deleting a message removes its subtree only.
+  const otherQuestion = page.locator(".conversation .message.user", { hasText: "Other side" });
+  await otherQuestion.hover();
+  await otherQuestion.getByRole("button", { name: "Delete" }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".conversation .message").length === 5);
+  assert.doesNotMatch(await pane.innerText(), /Other side/);
+});
