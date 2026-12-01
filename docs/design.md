@@ -87,7 +87,7 @@ Plain Node `http`, no framework. Files under `server/`:
 | `providers.ts` | Model back ends; each turns `{system, messages}` into a stream of text chunks. |
 | `hub.ts` | Server-sent event fan-out per conversation, with a heartbeat. |
 | `app.ts` | Routing, JSON body parsing, static files from `dist/`. |
-| `main.ts` | Starts everything on port 8787. |
+| `main.ts` | Starts everything on port 8787, or the port given by `--port`/`-p` or `PORT`. |
 
 ### API
 
@@ -203,6 +203,8 @@ siblings, `Enter` or `r` to write, `t` to switch views.
 - `test/server.test.ts`: a real server on a random port with SQLite and the
   echo model, driven over HTTP, including that a reply on one branch never
   sees text from a sibling branch.
+- `test/main.test.ts`: starts `server/main.ts` as a real process with the
+  `--port`/`-p` flag, the `PORT` variable, and bad values.
 - `test/e2e/browser.test.ts`: the built app in Google Chrome through
   Playwright: forked replies, follow-ups on each branch, the context panel,
   the Branch view switcher, arrow keys, reload, subtree delete.
