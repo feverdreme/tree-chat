@@ -28,7 +28,7 @@ You need Node 24 or newer and pnpm.
 cd ~/Documents/tree-chat
 pnpm install
 pnpm build      # builds the web app into dist/
-pnpm start      # serves app + API on http://localhost:8787
+pnpm start      # serves app + API on http://localhost:8790
 ```
 
 To use another port, pass `--port` (or `-p`):
@@ -39,12 +39,12 @@ pnpm start --port 3000
 
 `--port 0` picks any free port, and the startup line prints the one it got.
 The flag wins over the `PORT` environment variable. It applies to
-`pnpm start` only; `pnpm dev` keeps the server on 8787 because the Vite proxy
-points there.
+`pnpm start` only; `pnpm dev` keeps the server on 8790 because the Vite proxy
+points there. If the port is busy, the server stops with a message saying so.
 
 For development with hot reload, run `pnpm dev` and open
 http://localhost:5173 (Vite serves the page and forwards `/api` to the server
-on port 8787).
+on port 8790).
 
 ## Choosing a model
 
@@ -60,7 +60,7 @@ The server offers whichever back ends it can find when it starts:
 Pick the model per conversation in the box under the message field. Each
 reply remembers which model wrote it.
 
-Other settings: `PORT` (default 8787; `--port` overrides it) and `TREE_CHAT_DB` (default
+Other settings: `PORT` (default 8790; `--port` overrides it) and `TREE_CHAT_DB` (default
 `data/tree-chat.db`).
 
 ## Using it

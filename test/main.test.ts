@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
+import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -69,6 +70,23 @@ test("the flag wins over PORT, and PORT still works on its own", async () => {
   const free = Number(new URL(url).port);
   await stop();
   await assertServes([], serverEnv({ PORT: String(free) }), free);
+});
+
+test("a port another program holds exits with code 1 and says so", async () => {
+  const blocker = createServer();
+  await new Promise<void>((resolve) => blocker.listen(0, "127.0.0.1", resolve));
+  try {
+    const port = (blocker.address() as AddressInfo).port;
+    const result = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", main, "--port", String(port)], {
+      env: serverEnv(),
+      encoding: "utf8",
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, new RegExp(`Port ${port} is already in use`));
+    assert.doesNotMatch(result.stderr, /EADDRINUSE/);
+  } finally {
+    await new Promise((resolve) => blocker.close(resolve));
+  }
 });
 
 test("bad ports and unknown flags exit with code 1 and a usage line", () => {

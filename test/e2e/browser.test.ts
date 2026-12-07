@@ -7,6 +7,7 @@
  */
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync } from "node:fs";
+import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
@@ -58,6 +59,29 @@ async function waitForDoneReplies(count: number): Promise<void> {
 function bubble(text: string) {
   return page.locator(".conversation .bubble", { hasText: text }).first();
 }
+
+test("a server that answers /api without JSON shows a plain message, not a parse error", async () => {
+  // Stands in for the Vite proxy when the Tree Chat server is down: the page
+  // loads, but every /api call gets an empty 502.
+  const broken = createServer((request, response) => {
+    if (!request.url?.startsWith("/api")) return app.server.emit("request", request, response);
+    response.writeHead(502);
+    response.end();
+  });
+  await new Promise<void>((resolve) => broken.listen(0, "127.0.0.1", resolve));
+  const brokenPage = await browser.newPage();
+  try {
+    await brokenPage.goto(`http://127.0.0.1:${(broken.address() as AddressInfo).port}`);
+    const banner = brokenPage.locator(".error-banner");
+    await banner.waitFor();
+    assert.match(await banner.innerText(), /The server answered HTTP 502 without JSON/);
+    assert.doesNotMatch(await banner.innerText(), /JSON\.parse|Unexpected end/i);
+  } finally {
+    await brokenPage.close();
+    broken.closeAllConnections();
+    await new Promise((resolve) => broken.close(resolve));
+  }
+});
 
 async function shot(name: string): Promise<void> {
   if (!screenshots) return;

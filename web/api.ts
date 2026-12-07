@@ -8,15 +8,27 @@ import type {
 } from "../shared/api.ts";
 import type { ChatNode, Conversation, ModelOption } from "../shared/tree.ts";
 
+/** `text` parsed as JSON, or undefined when it is empty or not JSON (an HTML error page, a proxy failure). */
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const response = await fetch(path, {
     method,
     headers: body === undefined ? undefined : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const value = await response.json();
-  if (!response.ok) throw new Error(value.error ?? `HTTP ${response.status}`);
-  return value as T;
+  const value = parseJson(await response.text()) as { error?: string } | undefined;
+  if (response.ok && value !== undefined) return value as T;
+  throw new Error(
+    value?.error ??
+      `The server answered HTTP ${response.status} without JSON. Is the Tree Chat server running? Check its terminal.`,
+  );
 }
 
 /** Models the server can use. */

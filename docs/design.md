@@ -87,7 +87,7 @@ Plain Node `http`, no framework. Files under `server/`:
 | `providers.ts` | Model back ends; each turns `{system, messages}` into a stream of text chunks. |
 | `hub.ts` | Server-sent event fan-out per conversation, with a heartbeat. |
 | `app.ts` | Routing, JSON body parsing, static files from `dist/`. |
-| `main.ts` | Starts everything on port 8787, or the port given by `--port`/`-p` or `PORT`. |
+| `main.ts` | Starts everything on port 8790, or the port given by `--port`/`-p` or `PORT`; exits with a plain message when the port is busy. |
 
 ### API
 

@@ -1,6 +1,12 @@
 /** Shapes exchanged between the browser and the server. */
 import type { ChatNode, Conversation, ModelOption } from "./tree.ts";
 
+/**
+ * Port the server listens on when neither `--port` nor PORT is given; the Vite
+ * dev proxy points at it too. Not 8787, which other local tools often hold.
+ */
+export const DEFAULT_PORT = 8790;
+
 /** Most replies one request may ask for at once. */
 export const MAX_REPLIES = 4;
 
