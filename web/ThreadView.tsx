@@ -8,7 +8,7 @@
  */
 import type { ChatNode, ChildIndex } from "../shared/tree.ts";
 import { Message, type MessageActions } from "./Message.tsx";
-import { descendantCount } from "./navigation.ts";
+import { descendantCount, preview, straightRun } from "./navigation.ts";
 
 export interface ThreadViewProps {
   children: ChildIndex;
@@ -18,22 +18,6 @@ export interface ThreadViewProps {
   collapsed: ReadonlySet<string>;
   toggleCollapsed(id: string): void;
   actions: MessageActions;
-}
-
-/** Messages from `start` down while each has exactly one reply. */
-function straightRun(children: ChildIndex, start: ChatNode): ChatNode[] {
-  const run = [start];
-  let kids = children.get(start.id) ?? [];
-  while (kids.length === 1) {
-    run.push(kids[0]);
-    kids = children.get(kids[0].id) ?? [];
-  }
-  return run;
-}
-
-function preview(node: ChatNode): string {
-  const text = node.content.replace(/\s+/g, " ").trim();
-  return text.length > 80 ? `${text.slice(0, 79)}…` : text || "(empty)";
 }
 
 interface BranchProps extends Omit<ThreadViewProps, "children"> {

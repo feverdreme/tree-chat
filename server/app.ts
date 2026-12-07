@@ -8,6 +8,7 @@
  *   PATCH  /api/conversations/:id            rename, change system prompt or model
  *   DELETE /api/conversations/:id            delete with all messages
  *   GET    /api/conversations/:id/events     event stream (snapshot first)
+ *   GET    /api/conversations/:id/nodes      every message, oldest first
  *   POST   /api/conversations/:id/messages   post a message, optionally with replies
  *   POST   /api/nodes/:id/replies            more replies to a user message
  *   POST   /api/nodes/:id/stop               stop a streaming reply
@@ -106,6 +107,10 @@ async function handle(
     if (action === "events" && method === "GET") {
       const conversation = chat.conversation(id);
       return hub.subscribe(id, response, { type: "snapshot", conversation, nodes: store.listNodes(id) });
+    }
+    if (action === "nodes" && method === "GET") {
+      chat.conversation(id);
+      return sendJson(response, 200, store.listNodes(id));
     }
     if (action === "messages" && method === "POST") {
       const body = (await readJson(request)) as PostMessageBody;

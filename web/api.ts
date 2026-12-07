@@ -41,6 +41,11 @@ export function listConversations(): Promise<Conversation[]> {
   return call("GET", "/api/conversations");
 }
 
+/** Every message of a conversation, oldest first (for the sidebar tree of a conversation that is not open). */
+export function listNodes(conversationId: string): Promise<ChatNode[]> {
+  return call("GET", `/api/conversations/${conversationId}/nodes`);
+}
+
 /** Create a conversation. */
 export function createConversation(fields: ConversationFields = {}): Promise<Conversation> {
   return call("POST", "/api/conversations", fields);

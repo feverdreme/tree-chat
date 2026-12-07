@@ -99,6 +99,7 @@ Plain Node `http`, no framework. Files under `server/`:
 | `PATCH /api/conversations/:id` | Rename, change system prompt or model. |
 | `DELETE /api/conversations/:id` | Delete it and every message in it. |
 | `GET /api/conversations/:id/events` | Event stream: a snapshot, then every change. |
+| `GET /api/conversations/:id/nodes` | Every message, oldest first; the sidebar uses it to draw the tree of a conversation that is not open. |
 | `POST /api/conversations/:id/messages` | Add a user message under `parentId` (null = new root) and start `replies` (0 to 4) model replies. |
 | `POST /api/nodes/:id/replies` | Start `count` more replies to a user message, as siblings. |
 | `POST /api/nodes/:id/stop` | Stop a streaming reply, keeping its text. |
@@ -170,6 +171,21 @@ with it).
 
 **Replies per send**: 0 to 4. Zero posts a note without asking the model;
 several give side-by-side alternatives.
+
+**Sidebar tree.** A conversation is an append-only tree, so the sidebar
+shows it the way a file browser shows folders. Each conversation has a caret
+that expands it into *subchats*: runs of messages with no fork inside. A
+subchat that ends in a fork is a folder whose entries are its branches; one
+that never forks is a file. A conversation with a single root thread is that
+thread, so its top level lists the thread's branches (nothing until it first
+forks). Entries are named after their first user message and show their
+message count. Clicking one selects its last message, opening the
+conversation first if needed, so the composer continues that subchat.
+Folders on the selected path open by themselves and the current subchat is
+highlighted. The open conversation's tree comes from its live stream; a
+closed one is fetched from `GET /api/conversations/:id/nodes` when expanded.
+The tree is built without recursion (`subchatTree` in `web/navigation.ts`).
+The map on the right stays as the overview, like a minimap.
 
 **Map**: an SVG drawing with one dot per message, leaves in their own
 columns and parents centred above their children. It is laid out without

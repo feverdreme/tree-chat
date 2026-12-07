@@ -200,7 +200,18 @@ test("conversations can be listed, renamed, re-modelled and deleted", async () =
   const blank = await call<Conversation>("PATCH", `/api/conversations/${conversation.id}`, { title: "   " });
   assert.equal(blank.body.title, "New name");
 
-  await post(conversation.id, { parentId: null, content: "hello", replies: 1 });
+  const hello = await post(conversation.id, { parentId: null, content: "hello", replies: 1 });
+  await app.chat.idle();
+  const nodes = await call<ChatNode[]>("GET", `/api/conversations/${conversation.id}/nodes`);
+  assert.equal(nodes.status, 200);
+  assert.deepEqual(
+    nodes.body.map((n) => [n.id, n.parentId]),
+    [
+      [hello.node.id, null],
+      [hello.replies[0].id, hello.node.id],
+    ],
+    "every message, oldest first, for the sidebar tree",
+  );
   const list = await call<Conversation[]>("GET", "/api/conversations");
   assert.equal(list.body[0].id, conversation.id, "most recently active first");
 
@@ -229,6 +240,7 @@ test("bad requests get clear errors", async () => {
     ["POST", `/api/conversations/${conversation.id}/messages`, "{not json", 400, /JSON object/],
     ["POST", "/api/nodes/nope/stop", undefined, 404, /Message not found/],
     ["GET", "/api/conversations/nope/events", undefined, 404, /Conversation not found/],
+    ["GET", "/api/conversations/nope/nodes", undefined, 404, /Conversation not found/],
     ["GET", "/api/nowhere", undefined, 404, /No route/],
     ["GET", "/index.html", undefined, 404, /pnpm dev/],
   ];

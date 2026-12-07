@@ -1,11 +1,68 @@
 /**
  * Pure helpers the views use to move around a message tree: siblings,
- * keyboard moves, remembered branch choices, statistics and the minimap
- * layout. None of them touch the DOM.
+ * keyboard moves, remembered branch choices, statistics, the minimap layout
+ * and the subchat tree of the sidebar. None of them touch the DOM.
  */
 import { leafFrom, pathTo, type ChatNode, type ChildIndex } from "../shared/tree.ts";
 
 export type Move = "parent" | "child" | "prev" | "next";
+
+/** Messages from `start` down while each has exactly one reply. */
+export function straightRun(children: ChildIndex, start: ChatNode): ChatNode[] {
+  const run = [start];
+  let kids = children.get(start.id) ?? [];
+  while (kids.length === 1) {
+    run.push(kids[0]);
+    kids = children.get(kids[0].id) ?? [];
+  }
+  return run;
+}
+
+/** A message's text on one line, cut to `max` characters. */
+export function preview(node: ChatNode, max = 80): string {
+  const text = node.content.replace(/\s+/g, " ").trim();
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text || "(empty)";
+}
+
+/**
+ * A subchat: a straight run of messages with no fork inside it, plus the
+ * subchats that branch off its last message. In the sidebar a subchat with
+ * branches is a folder and one without is a file.
+ */
+export interface Subchat {
+  /** The run, oldest first; never empty. */
+  nodes: ChatNode[];
+  /** Subchats starting at the replies to the run's last message (none, or two and more). */
+  branches: Subchat[];
+}
+
+function newSubchat(children: ChildIndex, start: ChatNode): Subchat {
+  return { nodes: straightRun(children, start), branches: [] };
+}
+
+/**
+ * Cut a conversation into subchats, the way a file tree shows folders.
+ *
+ * A conversation with one root thread is that thread, so its top level is
+ * the thread's branches (none until it forks). With several root threads,
+ * each one is a top-level subchat. Built without recursion.
+ */
+export function subchatTree(children: ChildIndex): Subchat[] {
+  const top = (children.get(null) ?? []).map((root) => newSubchat(children, root));
+  const stack = [...top];
+  while (stack.length > 0) {
+    const subchat = stack.pop() as Subchat;
+    const last = subchat.nodes[subchat.nodes.length - 1];
+    subchat.branches = (children.get(last.id) ?? []).map((kid) => newSubchat(children, kid));
+    stack.push(...subchat.branches);
+  }
+  return top.length === 1 ? top[0].branches : top;
+}
+
+/** Sidebar name of a subchat: its first message from the user, else its first message. */
+export function subchatTitle(subchat: Subchat): string {
+  return preview(subchat.nodes.find((node) => node.role === "user") ?? subchat.nodes[0], 60);
+}
 
 /** The node's siblings (itself included), oldest first. */
 export function siblingsOf(children: ChildIndex, node: ChatNode): ChatNode[] {

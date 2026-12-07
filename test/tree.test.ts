@@ -1,7 +1,7 @@
 /**
  * Tests of the pure tree logic shared by server and browser: path context,
- * streaming deltas, navigation, branch memory, statistics, minimap layout and
- * the browser state reducer.
+ * streaming deltas, navigation, branch memory, statistics, minimap layout, the
+ * sidebar's subchat tree and the browser state reducer.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -13,8 +13,11 @@ import {
   newestNode,
   rememberPath,
   siblingsOf,
+  subchatTitle,
+  subchatTree,
   switchSibling,
   treeStats,
+  type Subchat,
 } from "../web/navigation.ts";
 import { EMPTY_STATE, reduce } from "../web/state.ts";
 
@@ -133,6 +136,47 @@ test("minimap gives leaves their own columns and centres parents", () => {
   const long: ChatNode[] = [];
   for (let i = 0; i < 20_000; i++) long.push(node(`n${i}`, i === 0 ? null : `n${i - 1}`, i % 2 ? "assistant" : "user"));
   assert.equal(minimapLayout(indexChildren(long)).rows, 20_000);
+});
+
+/** A subchat tree as nested [message ids, branches] pairs, easy to compare. */
+function shape(subchats: Subchat[]): unknown[] {
+  return subchats.map((subchat) => [subchat.nodes.map((n) => n.id), shape(subchat.branches)]);
+}
+
+test("the sidebar cuts a conversation into subchats at every fork, like folders", () => {
+  // Two root threads: each is a top-level subchat; forks become folders.
+  assert.deepEqual(shape(subchatTree(children)), [
+    [["u1", "a1"], [[["u2", "a2"], []], [["u3"], [[["a3"], []], [["a4"], []]]]]],
+    [["u9"], []],
+  ]);
+  // One root thread is the conversation itself: its top level is its branches.
+  const single = indexChildren(list.filter((n) => n.id !== "u9"));
+  assert.deepEqual(shape(subchatTree(single)), [
+    [["u2", "a2"], []],
+    [["u3"], [[["a3"], []], [["a4"], []]]],
+  ]);
+  assert.deepEqual(subchatTree(indexChildren(list.slice(0, 4))), [], "no fork, no subchats");
+  assert.deepEqual(subchatTree(new Map()), []);
+  // Named after the first user message, else the first message, on one line.
+  const [first] = subchatTree(children);
+  assert.equal(subchatTitle(first), "u1");
+  assert.equal(subchatTitle(first.branches[1].branches[0]), "a3");
+  const long = node("long", null, "user", `line one\n\n${"x".repeat(100)}`);
+  const title = subchatTitle({ nodes: [long], branches: [] });
+  assert.equal(title.length, 60);
+  assert.match(title, /^line one x+…$/);
+  // A 20,000-level chain of forks is built without recursion.
+  const deep: ChatNode[] = [node("d0", null, "user")];
+  for (let i = 1; i < 20_000; i++) {
+    deep.push(node(`d${i}`, `d${i - 1}`, "user"), node(`s${i}`, `d${i - 1}`, "assistant"));
+  }
+  let level = subchatTree(indexChildren(deep));
+  let depth = 0;
+  while (level.length > 0) {
+    depth++;
+    level = level[0].branches;
+  }
+  assert.equal(depth, 19_999);
 });
 
 test("the browser reducer applies snapshots, nodes, deltas and deletions", () => {

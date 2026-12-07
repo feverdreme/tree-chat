@@ -156,3 +156,56 @@ test("a branching conversation, end to end in the browser", async () => {
   await page.waitForFunction(() => document.querySelectorAll(".conversation .message").length === 5);
   assert.doesNotMatch(await pane.innerText(), /Other side/);
 });
+
+test("the sidebar expands a conversation into its subchats, like a file tree", async () => {
+  await page.goto(base);
+  await page.getByRole("button", { name: "New conversation" }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".conversation .message").length === 0);
+  await send("Plan a trip", 2);
+  await waitForDoneReplies(2);
+  const trip = page.locator(".sidebar li[data-conversation]", { hasText: "Plan a trip" });
+  const tripId = (await trip.getAttribute("data-conversation")) as string;
+  await page.locator(".conversation .message.assistant .bubble").nth(1).click();
+  await send("By train");
+  await waitForDoneReplies(3);
+
+  // The open conversation is expanded: one entry per branch of the fork.
+  const subchats = trip.locator(".subchat");
+  await page.waitForFunction(() => document.querySelectorAll(".sidebar .subchat").length === 2);
+  assert.equal(await trip.getAttribute("aria-expanded"), "true");
+  assert.match(await subchats.nth(1).innerText(), /By train\s*3/);
+  assert.match(await trip.locator(".subchat.current").innerText(), /By train/);
+  await shot("sidebar-tree");
+
+  // Clicking the other subchat moves the cursor to its last message.
+  await subchats.nth(0).locator(".open").click();
+  assert.match(await page.locator(".composer .target").innerText(), /Replying to reply/);
+  assert.doesNotMatch(await page.locator(".context").innerText(), /By train/);
+  assert.equal(await trip.locator(".subchat.current").count(), 1);
+  assert.doesNotMatch(await trip.locator(".subchat.current").innerText(), /By train/);
+
+  // The caret collapses and expands it again.
+  await trip.getByTitle("Hide subchats").click();
+  assert.equal(await trip.locator(".subchat").count(), 0);
+  await trip.getByTitle("Show subchats").click();
+  assert.equal(await trip.locator(".subchat").count(), 2);
+
+  // From another conversation, a subchat of the trip opens it at that message.
+  await page.getByRole("button", { name: "New conversation" }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".conversation .message").length === 0);
+  await send("Unrelated", 0);
+  await page.locator(".conversation .message.user").waitFor();
+  await page.waitForFunction(() => document.querySelectorAll(".sidebar .row.active").length === 1);
+  assert.equal(await trip.locator(".subchat").count(), 2, "the trip stays expanded with a loaded tree");
+  await trip.locator(".subchat", { hasText: "By train" }).locator(".open").click();
+  await page.waitForFunction((id) => window.location.hash === `#${id}`, tripId);
+  await page.locator(".conversation .message.selected", { hasText: "By train" }).waitFor();
+  assert.match(await page.locator(".context").innerText(), /By train/);
+
+  // A closed conversation loads its tree when expanded.
+  const unrelated = page.locator(".sidebar li[data-conversation]", { hasText: "Unrelated" });
+  assert.equal(await unrelated.getAttribute("aria-expanded"), "true");
+  await unrelated.getByTitle("Hide subchats").click();
+  await unrelated.getByTitle("Show subchats").click();
+  assert.equal(await unrelated.locator(".subchat").count(), 0, "a thread with no fork has no subchats");
+});

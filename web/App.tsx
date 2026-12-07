@@ -55,6 +55,8 @@ export function App() {
   const [systemDraft, setSystemDraft] = useState("");
   /** Set when a conversation is opened: select its newest message once the snapshot arrives. */
   const needsInitialSelection = useRef(true);
+  /** Message to select when the snapshot arrives, set when a sidebar subchat opens another conversation. */
+  const pendingNode = useRef<string | null>(null);
 
   const children = useMemo(() => indexChildren(nodes.values()), [nodes]);
   const path = useMemo(() => pathTo(nodes, selected), [nodes, selected]);
@@ -89,13 +91,15 @@ export function App() {
     setEditing(null);
   }, [activeId]);
 
-  // Once the snapshot is in, put the cursor on the newest message.
+  // Once the snapshot is in, put the cursor on the message a sidebar subchat asked for, else the newest one.
   useEffect(() => {
     if (!needsInitialSelection.current || !live.connected || !conversation) return;
     needsInitialSelection.current = false;
-    const newest = newestNode(nodes);
-    setSelected(newest);
-    setPreferred((current) => rememberPath(current, nodes, newest));
+    const pending = pendingNode.current;
+    pendingNode.current = null;
+    const first = pending !== null && nodes.has(pending) ? pending : newestNode(nodes);
+    setSelected(first);
+    setPreferred((current) => rememberPath(current, nodes, first));
   }, [live.connected, conversation, nodes]);
 
   // Keep the sidebar in step with title and activity changes from the stream.
@@ -128,10 +132,18 @@ export function App() {
     [nodes],
   );
 
-  const openConversation = useCallback((id: string | null) => {
-    window.location.hash = id ?? "";
-    setActiveId(id);
-  }, []);
+  const openConversation = useCallback(
+    (id: string | null, nodeId?: string) => {
+      if (id !== null && id === activeId) {
+        if (nodeId !== undefined) select(nodeId);
+        return;
+      }
+      pendingNode.current = nodeId ?? null;
+      window.location.hash = id ?? "";
+      setActiveId(id);
+    },
+    [activeId, select],
+  );
 
   const createConversation = useCallback(async (): Promise<Conversation> => {
     const created = await api.createConversation({ model: conversation?.model });
@@ -243,9 +255,13 @@ export function App() {
       <Sidebar
         conversations={conversations}
         activeId={activeId}
+        activeChildren={children}
+        selected={selected}
+        pathIds={pathIds}
         open={openConversation}
         create={() => createConversation().catch(report)}
         remove={removeConversation}
+        report={report}
       />
       <main className="main">
         <header className="topbar">

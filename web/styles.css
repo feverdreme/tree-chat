@@ -100,20 +100,35 @@ button.link {
 }
 
 .conversations {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   overflow-y: auto;
 }
 
-.conversations li {
+.conversations,
+.subchats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.conversations .row,
+.subchat {
   display: flex;
   align-items: center;
   border-radius: 6px;
 }
 
-.conversations li.active {
+.conversations .row.active {
   background: #e8f1ff;
+}
+
+.conversations .caret {
+  flex: none;
+  width: 18px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  text-align: center;
 }
 
 .conversations .open {
@@ -127,13 +142,44 @@ button.link {
   text-overflow: ellipsis;
 }
 
+.conversations .subchat .open {
+  padding: 4px 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.conversations .subchat.on-path .open {
+  color: #92600a;
+}
+
+.subchat:hover {
+  background: #f0f2f5;
+}
+
+.subchat.current,
+.subchat.current:hover {
+  background: #fff4dd;
+}
+
+.conversations .subchat.current .open {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.subchat .count {
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+  padding-right: 6px;
+}
+
 .conversations .icon {
   border: none;
   background: none;
   visibility: hidden;
 }
 
-.conversations li:hover .icon {
+.conversations .row:hover .icon {
   visibility: visible;
 }
 

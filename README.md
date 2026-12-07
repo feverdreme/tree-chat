@@ -76,6 +76,13 @@ Other settings: `PORT` (default 8790; `--port` overrides it) and `TREE_CHAT_DB` 
 - **Message actions** (hover a message): Reply, Another reply / Alternative,
   Edit as branch (your edited text becomes a new sibling; the original stays),
   Stop, Copy, Delete (removes everything below it too).
+- **Sidebar tree**: each conversation expands like a folder (the `▸` caret)
+  into its *subchats*. A subchat is a stretch of messages with no fork
+  inside; where it forks it becomes a folder holding one entry per branch,
+  and a branch that never forks is a file. Entries are named after their
+  first message from you and show how many messages they hold. Clicking one
+  opens that conversation with the subchat's last message selected, so your
+  next message continues it. Folders on the selected path open by themselves.
 - **Right panel**: a small map of the whole tree (click a dot to jump there),
   and the exact list of messages the next reply will see, with a rough token
   count. The system prompt is edited there as well.
